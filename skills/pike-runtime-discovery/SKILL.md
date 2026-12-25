@@ -1,174 +1,86 @@
 ---
 name: pike-runtime-discovery
 description: >
-  Inspect a live Pike runtime to find APIs, check signatures, and locate where a symbol is
-  defined, using only stock Pike. Covers pike -e one-liners, hilfe as a scriptable probe,
-  indices/values/_typeof, master()->resolv, Program.defined, and describe_backtrace for
-  error triage. Use when you need to know whether a module or function exists, what
-  arguments it takes, where it comes from, or why Pike code is failing at run time.
+  Ask a live Pike what exists instead of recalling it: whether a module or function exists,
+  what arguments it takes, what a module or class holds, which file and line define it, and
+  how to read a run-time error. Uses only stock Pike (pike -e). Use before writing code
+  against a Pike API, when locating the source of a symbol, or when Pike code fails at run
+  time.
   Triggers on: what modules, does this function exist, function signature, Pike API,
-  hilfe, indices, _typeof, describe_backtrace, Pike REPL, symbol lookup, resolv.
+  hilfe, indices, _typeof, describe_backtrace, Pike REPL, symbol lookup, resolv,
+  Program.defined, Function.defined, where is this defined.
 ---
 
 # Pike Runtime Discovery
 
-## When to Use
+`pike -e '<statements>'` asks the installed Pike. Do that before you write code against an
+API: names and signatures differ between versions, and memory of Pike is unreliable. Add
+`-M <dir>` to ask about the project's own modules.
 
-- Checking whether a module or function exists before writing code against it
-- Finding a function's real signature instead of guessing arguments
-- Locating the file and line where a program is defined
-- Triaging a run-time error or unexpected value
-
-Stock Pike only. The runtime is authoritative — check it rather than recalling an API.
-
-## The One-Liner
-
-`pike -e '<expr>'` is the fastest way to ask the runtime a question:
-
-```bash
-pike -e 'write("%O\n", _typeof(({1,2})));'
-# array(int | zero)
-```
-
-Use this before writing code against any API you are not certain of. It costs one
-command and removes a whole class of confident-but-wrong output.
-
-## Core Probes
-
-All verified against Pike 8.0.1116.
-
-### Does it exist? What is in it?
-
-```bash
-pike -e 'write("%O\n", sizeof(indices(Protocols.HTTP)));'
-# 79
-
-pike -e 'write("%O\n", indices(Standards.JSON));'
-```
-
-`indices()` lists a module's symbols; `values()` gives the corresponding values.
-
-### Resolve a dotted name from a string
-
-```bash
-pike -e 'write("%O\n", master()->resolv("Standards.JSON"));'
-# Standards.JSON
-```
-
-Useful when the name is computed, or to test resolution without a compile error.
-
-A missing name **does not throw** — it returns `UNDEFINED`, which makes this a clean
-existence check:
-
-```bash
-pike -e 'write("%O\n", undefinedp(master()->resolv("No.Such.Module")));'
-# 1        ← does not exist
-
-pike -e 'write("%O\n", undefinedp(master()->resolv("Standards.JSON")));'
-# 0        ← exists
-```
-
-Use `undefinedp()` rather than a truth test: `UNDEFINED` prints as `0`, so a bare
-`if (!m)` cannot distinguish "missing" from a legitimately zero value.
-
-### What is the signature?
+## What is its signature?
 
 ```bash
 pike -e 'write("%O\n", _typeof(Stdio.File()->read));'
 # function(void | int, void | int(1bit) : string(8bit))
 ```
 
-This is the real type, including optional arguments and the return type. Prefer it over
-documentation when they disagree — this is what the runtime will enforce.
+Arguments stand before the colon, the return type after it, `void |` marks an optional one.
+For a class, `_typeof(Stdio.File)` gives the constructor.
 
-### Where does this come from?
-
-```bash
-pike -e 'write("%O\n", Program.defined(Stdio.File));'
-# "/usr/local/pike/8.0.1116/lib/modules/Stdio.pmod/module.pmod:181"
-```
-
-Returns `file:line`. This is the fastest way to answer "which implementation am I
-actually getting?" — especially when a local module shadows a stdlib one.
-
-### Where is Pike looking?
+## What is in it?
 
 ```bash
-pike --show-paths
-pike -e 'write("%O\n", master()->pike_module_path);'
+pike -e 'write("%O\n", indices(Standards.JSON));'   # a module
+pike -e 'write("%O\n", indices(Stdio.File()));'     # a class: make an instance
 ```
 
-The first thing to check for any `module not found`.
+`indices(Stdio.File)`, without the parentheses, is an empty array. `indices()` of a project
+module leaves out the files that do not compile and prints their errors.
 
-## hilfe as a Scriptable Probe
-
-`pike -x hilfe` is the REPL. It also accepts piped input, which makes it usable
-non-interactively for multi-statement exploration:
+## Does it exist?
 
 ```bash
-echo 'write("%O\n", indices(Stdio)[..4]);' | pike -x hilfe
+pike -e 'write("%O\n", undefinedp(master()->resolv("No.Such.Module")));'    # 1: missing
+pike -e 'write("%O\n", undefinedp(master()->resolv("Standards.JSON")));'    # 0: exists
 ```
 
-Expect REPL noise (`(1) Result: …`, a closing message) around your output — filter it
-with `tail`/`grep` when scripting. For a single expression, `pike -e` is cleaner; use
-hilfe when you need several statements sharing state.
+- Give the full dotted name. A name that code uses bare after `import A;` is `A.B` here.
+- Do not use a plain truth test: an existing constant can be 0.
+- When the file exists but does not compile, `resolv()` throws and prints its errors.
 
-## Error Triage
+Inside a program, `#if constant(Foo.Bar)` tests the same at compile time.
 
-`describe_backtrace()` turns a caught error into a readable trace:
+## Where is it defined?
+
+| For | Ask |
+|-----|-----|
+| a class | `Program.defined(Stdio.File)` |
+| a function or method | `Function.defined(Stdio.read_file)` |
+| a module that is one file | `Program.defined(object_program(Standards.JSON))` |
+| a module that is a directory | no call: the answer is `master.pike`. Look for `<Name>.pmod/` under the roots of `pike --show-paths` |
+
+```bash
+pike -e 'write("%O\n", Function.defined(Stdio.read_file));'   # "<path>/Stdio.pmod/module.pmod:<line>"
+```
+
+The wrong one of the two throws `Bad argument 1`. A path to a `.c` or `.cmod` file is from
+the machine that built Pike: the symbol is written in C and its source is not installed. `0`
+means Pike does not know. The `//!` comment above the reported line is the documentation.
+
+## Why did it fail?
+
+An uncaught error prints its message and a backtrace. For a caught one:
 
 ```pike
-int main() {
-  mixed err = catch { ((array)0)[5]; };
-  if (err) write("%s", describe_backtrace(err));
-  return 0;
-}
+mixed err = catch { risky(); };
+if (err) werror("%s", describe_backtrace(err));    // message, then file:line of each call
+werror("%O is %O\n", v, _typeof(v));               // any value and its type, to stderr
 ```
 
-```
-Cannot cast int to array.
-bt.pike:2: /main()->main()
-```
+To learn whether a file compiles at all, see the `pike-build-and-docs` skill.
 
-The first line is the message, subsequent lines are frames with `file:line`. When
-diagnosing a failure, capture this rather than only the message — the frame list usually
-identifies the real caller.
+## Several statements that share state
 
-Type-check a suspicious value at the point of failure:
-
-```pike
-werror("value=%O type=%O\n", v, _typeof(v));
-```
-
-`%O` renders any Pike value structurally, including nested arrays and mappings.
-
-## Compile vs Run Time
-
-Pike compiles on load, so many errors surface before `main()` runs. To check that a file
-compiles without executing it:
-
-```bash
-pike -e 'compile_file("MyProgram.pike"); write("compiles\n");'
-# prints "compiles", or throws with the compile errors and exits non-zero
-```
-
-This distinguishes "my syntax or types are wrong" from "my logic is wrong" — worth doing
-before debugging behavior. On failure it emits a backtrace through the compiler frames;
-the useful part is the reported error line in your file, not the master.pike frames.
-
-## Workflow
-
-1. **Before writing** — confirm the module and signature with `pike -e`.
-2. **On failure** — `describe_backtrace()` for the trace, `_typeof()` for the value.
-3. **On surprise** — `Program.defined()` to confirm which file you actually loaded.
-4. **On "not found"** — `pike --show-paths` and check the module path.
-
-## Checklist
-
-- [ ] Verified the API exists and its signature, rather than recalling it
-- [ ] Confirmed which file a symbol resolves to when behavior is surprising
-- [ ] Captured full backtraces, not just messages
-
-## Reference
-
-- `references/probes.md` — copy-paste probe catalogue with verified output
+`pike -e` takes several statements. For a session, pipe lines into the REPL:
+`printf 'int x = 3;\nx*2;\n' | pike -x hilfe`. It prints each value as `(1) Result: 6` and
+exits 0 even when a line fails, so read its output.
