@@ -42,12 +42,13 @@ jobs:
 
       # ---------------------------------------------------------- Ubuntu path
       # pike8.0 alone omits the C-module tooling; `pike -x precompile` and
-      # `pike -x module` live in pike8.0-dev.
+      # `pike -x module` live in pike8.0-dev. That Pike links C modules with -lnsl, and no
+      # package it depends on brings libnsl-dev.
       - name: Install Pike (Ubuntu)
         if: matrix.distro == 'ubuntu'
         run: |
           sudo apt-get update
-          sudo apt-get install -y pike8.0 pike8.0-dev m4 autoconf
+          sudo apt-get install -y pike8.0 pike8.0-dev m4 autoconf libnsl-dev
 
       # ----------------------------------------------------------- Rocky path
       - name: Cache Pike (Rocky)

@@ -102,7 +102,9 @@ pike -M . -e 'write("%O\n", hello.add(2, 3));'
 without the `-I`, `global.h` is not found.
 
 When the project has `configure.in` and `Makefile.in`, run `pike -x module` in that directory
-instead. It runs autoconf, configure and make.
+instead. It runs autoconf, configure and make. If configure says `C compiler cannot create
+executables`, read `config.log`: on Debian and Ubuntu the packaged Pike links with `-lnsl`, so
+install `libnsl-dev` as well.
 
 ## Installing
 
