@@ -1,275 +1,119 @@
 ---
 name: pike-build-and-docs
 description: >
-  Build, install, and document Pike code with stock tooling — pike -x module to install,
-  pike -x precompile for .cmod C modules, and the extract_autodoc/join_autodoc/
-  autodoc_to_html pipeline for //! documentation comments. Use when packaging a Pike
-  module for installation, working with .cmod C extensions, writing or rendering Pike
-  autodoc, or setting up a Pike build in CI.
-  Triggers on: pike -x module, precompile, cmod, C module, autodoc, extract_autodoc,
-  //! comments, Pike build, install Pike module, Pike documentation, refdoc.
+  Check that Pike code compiles, extract and render //! autodoc, build .cmod C modules, and
+  install Pike modules, with stock tools only. Use when you want to check Pike files without
+  running them, write or render Pike documentation comments, work with .cmod files, package
+  or install a Pike module, or set up a Pike build, lint or docs step in CI.
+  Triggers on: compile_file, does it compile, pike -x module, precompile, cmod, C module,
+  autodoc, extract_autodoc, //! comments, Pike build, install Pike module, monger, refdoc.
 ---
 
 # Pike Build and Docs
 
-## When to Use
+**Pure Pike has no build step.** `.pike` and `.pmod` files compile when they are loaded. Only
+`.cmod` files need building.
 
-- Installing a Pike module so other code can find it
-- Working with `.cmod` C extension source
-- Writing or rendering `//!` documentation
-- Setting up a Pike build or docs step in CI
+`pike -x` lists the tools that come with Pike. On Debian and Ubuntu, `precompile`, `module`,
+`monger`, `extract_autodoc` and `join_autodoc` are in the package `pike8.0-dev`; without it
+`pike -x` says `Could not resolve Tools.Standalone.<tool>`.
 
-## Do You Even Need a Build?
-
-**Pure Pike needs no build step.** `.pike` and `.pmod` files are compiled on load. If the
-project has no `.cmod` files and no autotools files, there is nothing to build — put the
-module root on the module path and run it.
+## Does it compile?
 
 ```bash
-pike -M ./lib main.pike
+pike -M lib -e 'compile_file("lib/Shop.pmod/module.pmod");'
 ```
 
-Only reach for the tooling below when C sources or installation are actually involved.
+Errors go to stderr as `file:line:message` and the exit code is 10; a clean file, or one with
+only warnings, exits 0. Without `-M <root>` every module of the project is an
+`Undefined identifier`. The file's `main()` does not run, but modules it refers to are
+loaded, and their variable initialisers do run.
 
-## Stock Tools
+Not a compile check: `pike -c file` (`Unknown option -c.`) and `pike file`, which runs it.
 
-| Task | Command | Ships with Pike? |
-|------|---------|------------------|
-| Install a module | `pike -x module` | yes |
-| `.cmod` → `.c` | `pike -x precompile` | yes |
-| `.c` → loadable `.so` | `make` via `configure.in` / `Makefile.in` | **no** |
-| Inspect build flags | `pike -x cflags`, `pike -x features` | yes |
-| Extract autodoc | `pike -x extract_autodoc` | yes |
-| Combine autodoc | `pike -x join_autodoc` | yes |
-| Render autodoc | `pike -x autodoc_to_html`, `autodoc_to_split_html` | yes |
-
-See everything available on your install:
-
-```bash
-ls $(pike -e 'write("%s\n", master()->pike_module_path[0]);')/Tools.pmod/Standalone.pmod/
-```
-
-> **"Ships with Pike" means upstream Pike, not every package.** Distributions split it up.
-> On Debian/Ubuntu the base `pike8.0` package omits `precompile` and `module` — they are in
-> `pike8.0-dev`, and `pike -x precompile` fails with a missing-file error until you install
-> it. Rocky/RHEL do not package Pike at all; it must be built from source.
->
-> Probe the interface rather than assuming presence:
->
-> ```bash
-> pike -x precompile --help    # exits 0 and prints usage when available
-> ```
-
-## C Modules
-
-The split matters, and it is easy to state wrongly:
-
-```
-foo.cmod  --[ pike -x precompile ]-->  foo.c  --[ cc + make ]-->  foo.so
-          \_______ stock Pike _______/        \___ external ___/
-```
-
-`pike -x precompile` ("Converts .pmod-files to .c files") is stock Pike and handles the
-Pike-specific half. Producing the shared object needs a **C compiler, `make`, and
-autotools** — tools outside Pike.
-
-> A project containing `.cmod` files **cannot be built by Pike alone.** When reporting
-> build requirements, say this explicitly rather than describing the build as "autotools"
-> or as "Pike" — it is both, in sequence.
-
-Pure-Pike projects never touch this path.
-
-## Autodoc
-
-Documentation is the `//!` comment placed directly above a declaration:
-
-```pike
-//! Adds two integers.
-//! @param a
-//!   First addend.
-//! @param b
-//!   Second addend.
-//! @returns
-//!   The sum.
-int add(int a, int b) { return a + b; }
-```
-
-Common tags: `@param`, `@returns`, `@throws`, `@seealso`, `@example`, `@deprecated`.
-
-### Extract
-
-```bash
-pike -x extract_autodoc --builddir=build Doc.pike
-# → build/Doc.pike.xml  (plus a .stamp file)
-```
-
-The flag is **`--builddir`**. To walk a whole source tree instead of naming files:
-
-```bash
-pike -x extract_autodoc --srcdir=. --builddir=/tmp/adbuild   # NOT ./build — see below
-```
-
-`--srcdir` triggers recursion and takes precedence over file arguments — do not pass both
-expecting the file list to win.
-
-Two constraints that bite on real trees:
-
-- **`--builddir` does not create intermediate directories.** A nested path such as
-  `Site.pmod/Server.pike` generates its XML but fails to write it. Use `--srcdir` instead.
-- **`--builddir` must sit outside `--srcdir`**, or the walk recurses into its own output
-  and fails.
-
-Verified output for the example above:
-
-```xml
-<autodoc><namespace name='predef'>
-<class name='Doc'><docgroup homogen-name='add' homogen-type='method'>
-<doc><text><p>Adds two integers.</p></text>
-<group><param name="a"/><text><p>First addend.</p></text></group>
-<group><returns/><text><p>The sum.</p></text></group></doc>
-<method name='add'><source-position file='Doc.pike' first-line='6'/>
-<arguments><argument name='a'><type><int/></type></argument>
-           <argument name='b'><type><int/></type></argument></arguments>
-<returntype><int/></returntype>
-</method></docgroup></class></namespace></autodoc>
-```
-
-Note it captures parameter **types** and the **source position** — so the extracted XML
-is a usable index of a codebase's API, not just prose.
-
-### Combine and render
-
-```bash
-pike -x join_autodoc  build/all.xml build/          # merge per-file XML
-pike -x autodoc_to_html build/all.xml html/         # single-page
-pike -x autodoc_to_split_html build/all.xml html/   # one page per module
-```
-
-Run each with `--help` to confirm argument order on your version before wiring into CI —
-these take positional arguments that differ between the tools.
-
-## Installing a Module
-
-```bash
-pike -x module           # "Pike module installer"
-```
-
-Run from the module's source directory. Verify afterwards from the runtime rather than
-trusting the exit code:
-
-```bash
-pike -e 'write("%O\n", undefinedp(master()->resolv("MyLib")));'   # 0 = installed
-```
-
-## CI
-
-```yaml
-- name: Docs
-  run: |
-    # builddir must be outside srcdir, or the walk recurses into its own output
-    B=$(mktemp -d)
-    pike -x extract_autodoc --srcdir=. --builddir="$B"
-    test -n "$(find "$B" -name '*.xml')" || { echo "no autodoc extracted"; exit 1; }
-```
-
-The `test` guard matters: extraction succeeds quietly when it finds nothing to extract,
-so an empty `build/` is the failure mode to watch for.
-
-## Checking That Code Compiles
-
-Use `compile_file()`. It reports `file:line:` on stderr and exits non-zero, so it works
-in CI as-is:
-
-```bash
-pike -e 'compile_file("Consumer.pike");'
-# ./Broken.pike:1:Undefined identifier undefined_fn_xyz.
-# Compilation failed.          exit 10 — clean file exits 0
-```
-
-Add `-M <root>` when the file references the project's own modules, or every one of them
-reports `Undefined identifier`:
-
-```bash
-pike -M . -e 'compile_file("Consumer.pike");'
-```
-
-### Two things that look like a compile check and are not
-
-Both were reached for by real agents asked to check a file. Neither checks anything:
-
-| Command | What actually happens |
-|---|---|
-| `pike -c file.pike` | **`-c` is not a Pike flag.** Prints `Unknown option -c.` and exits 1 — nothing was compiled, and the exit code reads as "your code is broken" |
-| `pike -M . file.pike` | **Runs the file.** Fails with `has no main()`, which says nothing about whether it compiled |
-
-### A whole tree
-
-Feed it **files only**. A `.pmod` *directory* handed to `compile_file()` throws
-`Bad argument 1 to cpp(). Expected string.`, and a loop that misses this reports every
-directory module as a broken file — on a small tree that turns 1 real error into 4:
+A whole tree:
 
 ```bash
 fail=0; n=0
-for f in $(find . -type f \( -name '*.pike' -o -name '*.pmod' \) | sort); do
+for f in $(find . -type f \( -name '*.pike' -o -name '*.pmod' \)); do
   n=$((n + 1))
-  pike -M . -e "compile_file(\"$f\");" >/dev/null 2>&1 \
-    || { echo "FAIL $f"; pike -M . -e "compile_file(\"$f\");" 2>&1 | head -2; fail=1; }
+  out=$(pike -M lib -e "compile_file(\"$f\");" 2>&1) || { echo "$out" | head -5; fail=1; }
 done
-[ "$n" -gt 0 ] || { echo "checked nothing — the find matched no files"; exit 1; }
 echo "$n files checked"
-exit $fail
+[ "$n" -gt 0 ] && [ "$fail" -eq 0 ]
 ```
 
-`-type f` is the whole fix: `.pmod` is used for both files and directories, so a bare
-`-name '*.pmod'` matches the directories too.
+`-type f` matters: `.pmod` is also the name of directories, and `compile_file()` of a
+directory, or of a file that does not exist, fails with `Bad argument 1 to cpp()`.
 
-**Assert the file count, not just the failure count.** A sweep that matches nothing
-reports success — every file passed, because there were none. The usual way to get there
-is pruning hidden directories:
+Roxen modules need a running Roxen: that they fail here says nothing about them. See the
+`roxen-modules` skill.
 
-```bash
-find . -name '.*' -prune -o -type f -name '*.pike' -print   # 0 files — `.` matches `.*`
-find . -mindepth 1 -name '.*' -prune -o -type f -name '*.pike' -print   # correct
-```
-
-`.` itself matches `.*`, so the prune discards the whole tree and the check passes by
-finding nothing. This is the same silent-green failure as pointing `test_pike` at an
-unexpanded `testsuite.in`: exit 0, and no work done.
-
-### Roxen code will not compile this way
-
-`Roxen.pmod` and `RXML.pmod` need a running Roxen, so a plain `compile_file()` on a Roxen
-module reports `Undefined identifier MODULE_LOCATION` no matter what you put on the module
-path. That is not a defect in the module.
-
-`./start --program` is **not** the way around it. It supplies Roxen's Pike, module path
-and include path, but it *replaces* `roxenloader` rather than running after it, so the
-runtime is never booted. Measured against a real Roxen 6 tree, a module as small as
+## Documentation
 
 ```pike
-#include <module.h>
-inherit "module";
-constant module_type = MODULE_LOCATION;
+//! Prices and VAT.
+
+constant VAT = 25;
+
+//! Adds VAT.
+//! @param net
+//!   Price without VAT.
+//! @returns
+//!   Price with VAT.
+float with_vat(float net) { return net * (100 + VAT) / 100; }
 ```
 
-still fails under `--program`, because `inherit "module"` pulls in `module.pike`, which
-pulls in `DBManager.pmod`, which needs the booted server:
+**Put a blank line before every `//!` block, and none between the block and its
+declaration.**
 
+- No blank line before it, after another declaration: extraction stops with
+  `doc + decl + doc is forbidden!` or `decl + doc + decl is forbidden!`.
+- A blank line after it: the text documents the whole module or class, without a warning.
+  That is how the first block above works.
+
+Extract, join and render:
+
+```bash
+X=$(mktemp -d)
+pike -x extract_autodoc --srcdir=lib --builddir="$X"
+grep -rq '<doc>' "$X" || { echo "no documentation extracted"; exit 1; }
+pike -x join_autodoc "$X.xml" "$X"
+pike -x autodoc_to_html "$X.xml" api.html
 ```
-etc/modules/DBManager.pmod:79: Calling a void expression.
-base_server/rxmod.pike:2: Error finding program
+
+- The build directory must exist and lie outside the source tree. Inside it, nothing is
+  extracted and the exit code is 0.
+- Files without documentation also get an `.xml`, so look for `<doc>`, not for files.
+- Keep the joined file outside the build directory, or the next join adds it to itself.
+- The first bad file stops the run with exit code 1. `--keep-going` skips it, but exits 0.
+
+Tags and the other ways to call the tools: `references/autodoc-tags.md`.
+
+## C modules
+
+```bash
+pike -x precompile hello.cmod > hello.c
+gcc -shared -fPIC $(pike -x cflags) -I"$(pike -x module --query=include_path)" hello.c -o hello.so
+pike -M . -e 'write("%O\n", hello.add(2, 3));'
 ```
 
-So **treat Roxen modules as unverified, not broken.** Verifying one means loading it into
-a running Roxen. See the `roxen-modules` skill for the install layout and how to do that.
+`precompile` is Pike; the second step needs a C compiler. `cflags` alone is not enough:
+without the `-I`, `global.h` is not found.
 
-## Checklist
+When the project has `configure.in` and `Makefile.in`, run `pike -x module` in that directory
+instead. It runs autoconf, configure and make.
 
-- [ ] Confirmed a build is actually needed (`.cmod` or autotools present)
-- [ ] For `.cmod`: documented the C toolchain requirement, not just "autotools"
-- [ ] Used `--builddir` (not `--dumpfile`) for extraction
-- [ ] Verified installation from the runtime, not from an exit code
+## Installing
 
-## Reference
+`pike -x module` does nothing for a module without a `Makefile.in`: it prints `No Makefile.`
+and exits 0. **Install a pure Pike module by copying its `.pmod` into a directory on the
+module path**, such as `pike -x module --query=system_module_path`, or point
+`PIKE_MODULE_PATH` at it. For a C module, `pike -x module install` copies to that system
+directory and `local_install` to `~/lib/pike/modules`, which Pike does not search by itself.
 
-- `references/autodoc-tags.md` — autodoc tag reference and pipeline details
+Check it from another directory:
+`pike -e 'write("%O\n", undefinedp(master()->resolv("Shop")));'` prints 0.
+
+`pike -x monger` downloads and installs published modules. Pike has no manifest or lockfile
+per project.
