@@ -18,8 +18,8 @@ description: >
 - Debugging `module not found`, `index does not exist`, or unresolved dotted names
 - Mapping the structure of an unfamiliar Pike codebase
 
-For syntax and type rules, use `pike-language-reference` instead. This skill is about
-where code lives and how Pike finds it.
+For syntax and type rules, compile a small program with `pike`: the compiler decides.
+This skill is about where code lives and how Pike finds it.
 
 ## The Core Rule
 
