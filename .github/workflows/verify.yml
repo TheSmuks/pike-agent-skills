@@ -32,10 +32,11 @@ jobs:
 
     steps:
       # Rocky's base image is minimal: tar/gzip are needed by actions/cache and
-      # git by actions/checkout, so install them before either action runs.
+      # git by actions/checkout, so install them before either action runs. verify.sh
+      # builds a C module, which needs gcc, make and autoconf also on a cache hit.
       - name: Install base tools (Rocky)
         if: matrix.distro == 'rocky'
-        run: dnf -y install tar gzip git diffutils m4 findutils
+        run: dnf -y install tar gzip git diffutils m4 findutils gcc make autoconf
 
       - uses: actions/checkout@v4
 
@@ -46,7 +47,7 @@ jobs:
         if: matrix.distro == 'ubuntu'
         run: |
           sudo apt-get update
-          sudo apt-get install -y pike8.0 pike8.0-dev m4
+          sudo apt-get install -y pike8.0 pike8.0-dev m4 autoconf
 
       # ----------------------------------------------------------- Rocky path
       - name: Cache Pike (Rocky)
