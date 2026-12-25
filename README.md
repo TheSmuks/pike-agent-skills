@@ -78,7 +78,8 @@ work. Do not give `copilot skill add` a URL: it fetches only `SKILL.md`, without
 It takes the commands and examples out of the skill text, runs them, and exits non-zero when
 a statement no longer holds. Run it after a Pike upgrade. CI runs it on Ubuntu's packaged
 Pike and on Pike 8.0.1116 built from source. Some checks need `m4`, `gcc`, `make`, `autoconf`
-or the `claude` command; what is skipped is counted in the last line.
+(on Debian and Ubuntu also `libnsl-dev`) or the `claude` command. What is skipped is counted
+in the last line.
 
 ## Related
 
