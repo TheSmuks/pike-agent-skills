@@ -525,6 +525,10 @@ has "the two test commands" "Total tests: 1 (" sh -c "$(block "$RULES" 'mktestsu
 echo
 
 echo "install"
+# install.sh asks the Copilot CLI what it sees, up to three times per install. Each call takes
+# hundreds of MB and seconds, and nothing here depends on the answer.
+mkdir -p "$TMP/bin"; printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/copilot"; chmod +x "$TMP/bin/copilot"
+PATH=$TMP/bin:$PATH
 INSTDIR="$TMP/inst"
 INSTALLER=$HERE/install.sh
 mkdir -p "$INSTDIR"
