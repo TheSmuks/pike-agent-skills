@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Pike 8.0](https://img.shields.io/badge/pike-8.0.1116-informational.svg)](https://pike.lysator.liu.se/)
-[![Verified](https://img.shields.io/badge/checks-72%2F72_passing-brightgreen.svg)](verify.sh)
+[![Verified](https://img.shields.io/badge/checks-60%2F60_passing-brightgreen.svg)](verify.sh)
 [![Agents](https://img.shields.io/badge/agents-Copilot_%7C_Codex_%7C_Claude-8957e5.svg)](#install)
 
 Agent skills for developing in [Pike](https://pike.lysator.liu.se/) — module layout,
@@ -11,7 +11,7 @@ anything that reads `AGENTS.md` or `SKILL.md`.
 
 **Stock Pike only.** Nothing here needs a third-party package, formatter, or test
 framework. Every command was executed against Pike 8.0.1116 before being written down,
-and `./verify.sh` re-runs all of them.
+and `./verify.sh` re-runs all of them. It passes on 8.0.1116 and on 8.0.1956.
 
 ## Install
 
@@ -65,7 +65,7 @@ If your `gh` is recent enough to have the `skill` command, that is GitHub's own 
 and handles target directories, version pinning and provenance for you:
 
 ```bash
-gh skill install TheSmuks/pike-agent-skills --pin v1.2.0
+gh skill install TheSmuks/pike-agent-skills --pin v2.1.0
 ```
 
 > `gh skill` is newer than gh 2.46.0, which does not have it. Check with
