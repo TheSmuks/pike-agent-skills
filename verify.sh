@@ -84,7 +84,10 @@ project() { # project <name>
   echo 'int main() { write("%O\n", Shop.Cart.make(100.0)->gross()); return 0; }' > "$APP/bin/run.pike"
   cd "$APP" || exit 1
 }
-STDLIB=$(pike -e 'write("%s", master()->pike_module_path[0]);')
+# Debian and Ubuntu put an empty site directory first, so the root that holds Stdio.pmod is meant.
+STDLIB=$(pike -e 'foreach (master()->pike_module_path; ; string root)
+  if (file_stat(root + "/Stdio.pmod")) { write("%s", root); break; }')
+[ -d "$STDLIB" ] || { echo "no root on the module path holds Stdio.pmod"; exit 1; }
 
 # ---------------------------------------------------------------- module layout
 layout() {
@@ -497,9 +500,9 @@ if command -v gcc >/dev/null 2>&1 && command -v make >/dev/null 2>&1 && command 
   printf '@make_variables@\nVPATH=@srcdir@\nOBJS=hello.o\nMODULE_LDFLAGS=@LDFLAGS@ @LIBS@\n\n@dynamic_module_makefile@\n@dependencies@\n' > ext/Makefile.in
   ( cd ext && pike -x module && HOME="$APP/home" pike -x module local_install ) > ext.log 2>&1
   if [ -e ext/module.so ]; then ok "pike -x module configures and makes a C module"
-  else bad "pike -x module configures and makes a C module" "$(tail -3 ext.log)"; fi
+  else bad "pike -x module configures and makes a C module" "$(tail -3 ext.log; grep "cannot find" ext/config.log)"; fi
   if [ -e home/lib/pike/modules/ext.so ]; then ok "local_install copies it to ~/lib/pike/modules"
-  else bad "local_install copies it to ~/lib/pike/modules" "$(tail -3 ext.log)"; fi
+  else bad "local_install copies it to ~/lib/pike/modules" "$(tail -3 ext.log; grep "cannot find" ext/config.log)"; fi
 else
   skip "pike -x module on a C module (needs gcc, make and autoconf)"
 fi
