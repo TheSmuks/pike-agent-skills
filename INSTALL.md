@@ -21,8 +21,8 @@ Take the first that applies.
 
 | If | Use | Why |
 |----|-----|-----|
-| `copilot skill` exists | `copilot skill add <repo>/skills` | registers the directory, so bundled tools stay reachable |
-| `gh skill` exists | `gh skill install TheSmuks/pike-agent-skills` | copies the whole skill folder, tools included |
+| `copilot skill` exists | `copilot skill add <repo>/skills` | registers the directory in place, so it never goes stale |
+| `gh skill` exists | `gh skill install TheSmuks/pike-agent-skills` | copies the whole skill folder |
 | neither | `<repo>/install.sh <target>` | plain copy; targets listed in `--help` |
 
 `install.sh` targets: `claude`, `claude-project`, `copilot`, `copilot-user`, `codex`,
@@ -59,9 +59,8 @@ git commit, so it catches drift from uncommitted edits too.
 ### Prefer a directory over a URL
 
 `copilot skill add <url>` materialises **only `SKILL.md`**, dropping each skill's
-`references/`. No skill ships an executable any more — every command is a one-liner in the
-skill text — so a URL install is degraded rather than broken. Use a directory or
-`install.sh` and get the reference material too.
+`references/`. The skills still work, but the reference files they point to are missing. Use a
+directory or `install.sh`.
 
 ## 2a. Preferred: install as a plugin
 
@@ -115,7 +114,7 @@ and whether its contents still match this checkout:
 - `status: unknown` — installed before drift tracking; re-install to get a fingerprint.
 
 **A stale install is worse than a missing one.** The skill text is instructions; if it has
-drifted from the tools and commands it describes, the agent follows the old text
+drifted from the commands it describes, the agent follows the old text
 confidently. One observed failure: a copy installed before a fix reported the fixed
 behaviour as broken, and said so with full conviction.
 
@@ -133,8 +132,8 @@ gone: measurement across 24 agent runs on three platforms showed agents reached 
 inline `pike -e` one-liner instead, and the skills now teach those commands directly.
 
 If you are carrying instructions that call either script, discard them — the replacements
-are in the skill text under *Resolving a Name to Its Source* and *Checking That Code
-Compiles*. After upgrading, no `.pike` file should remain under any installed skill:
+are in the skill text: *Where is it defined?* in `pike-runtime-discovery` and *Does it
+compile?* in `pike-build-and-docs`. After upgrading, no `.pike` file should remain under any installed skill:
 
 ```sh
 find <dest> -name '*.pike'      # expect no output
@@ -158,7 +157,7 @@ You should see four: `pike-module-layout`, `pike-testing`, `pike-runtime-discove
 Then confirm the reference material survived, since a URL install silently drops it:
 
 ```sh
-find . "$HOME" -path "*pike-module-layout/references/*" 2>/dev/null | head -1
+find . "$HOME" -path "*pike-testing/references/*" 2>/dev/null | head -1
 ```
 
 If that finds nothing, the skills are installed but degraded. Say so rather than
@@ -166,8 +165,8 @@ reporting success.
 
 ## 4. Report honestly
 
-State which method you used, which skills the host now lists, and whether the tools came
-with them. If discovery returned nothing, say the install did not take effect rather than
+State which method you used, which skills the host now lists, and whether the reference files
+came with them. If discovery returned nothing, say the install did not take effect rather than
 assuming it will work later.
 
 ## Related

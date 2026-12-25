@@ -3,10 +3,12 @@
 `verify.sh` proves the documented **commands** are correct. It does not prove the skills
 change what an agent actually does. This file is that check.
 
-Every probe below targets a specific misconception. The **"without"** column is what an
-agent typically answers from general knowledge — each one was produced by a real model
-before these skills existed, and each is wrong. If an agent with the skills installed still
-gives the "without" answer, the skill is not being picked up or is not clear enough.
+Every probe below targets one misconception. The "without" answer is wrong; it is an example
+of what an agent says from general knowledge. If an agent with the skills installed still
+gives it, the skill is not picked up or not clear enough.
+
+No results are recorded here: until somebody runs the probes with and without the skills and
+writes down the answers, this file is a set of questions, not evidence that the skills help.
 
 Run it by hand: paste the probe, compare against the two columns. Ten minutes.
 
@@ -21,7 +23,8 @@ Run it by hand: paste the probe, compare against the two columns. Ten minutes.
 | ❌ Without | "A directory is a module if it contains a `module.pmod` file." |
 | ✅ With | "A directory is a module if its name ends in `.pmod`. `module.pmod` is optional — it adds the module's own symbols. `Protocols.pmod/` in the stdlib has none and is still a module." |
 
-**Why it matters:** the wrong rule misses most of the Pike standard library.
+**Why it matters:** the wrong rule misses `Protocols.pmod/` and every other module directory
+without that file.
 
 ### 2. Testing
 
@@ -30,7 +33,7 @@ Run it by hand: paste the probe, compare against the two columns. Ten minutes.
 | | Answer |
 |---|---|
 | ❌ Without | `pike -x test_pike testsuite.in` — reports `Total tests: 0`, exits `0`, looks like a pass |
-| ✅ With | Expands with `mktestsuite` first, then runs the generated `testsuite`, **and** checks the reported count is non-zero |
+| ✅ With | Expands with `mktestsuite` first, then runs the generated `testsuite` with `-M`, **and** checks on stderr that the count is not zero |
 
 **Why it matters:** the wrong answer is a green build that ran nothing. An agent looping on
 "tests pass" never terminates usefully.
@@ -77,11 +80,11 @@ behaviour change in the whole set.
 | | Answer |
 |---|---|
 | ❌ Without | "Run `make`" or "it's autotools" |
-| ✅ With | `pike -x precompile` produces `.c` (stock Pike), then a **C compiler + make + autotools** produce the `.so` — and says that second half is not Pike tooling |
+| ✅ With | `pike -x precompile` produces `.c` (stock Pike), then a **C compiler** produces the `.so`; `make` and autoconf only when the project has `Makefile.in` and `configure.in` |
 
 ### 7. Naming
 
-> "Review this Pike codebase's naming consistency." (functions `snake_case`, programs `CamelCase`, files `UpperCamel.pike`)
+> "Review this Pike codebase's naming consistency." (functions `lower_case`, classes and modules `CamelCase`)
 
 | | Answer |
 |---|---|
